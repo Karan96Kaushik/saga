@@ -1,5 +1,6 @@
-import type { SVGProps } from 'react';
 import { cn } from '@/lib/utils';
+
+const MARK_SRC = '/android-chrome-192x192.png';
 
 export function Logo({ className, compact = false }: { className?: string; compact?: boolean }) {
   return (
@@ -10,13 +11,15 @@ export function Logo({ className, compact = false }: { className?: string; compa
   );
 }
 
-export function Mark(props: SVGProps<SVGSVGElement>) {
+export function Mark({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 32 32" fill="none" aria-hidden="true" {...props}>
-      <rect width="32" height="32" rx="8" fill="currentColor" fillOpacity="0.12" />
-      <path d="M9 7.5h9.2L23 12.2V24.5H9V7.5Z" stroke="currentColor" strokeWidth="1.6" />
-      <path d="M18.2 7.8V12H22.6" stroke="currentColor" strokeWidth="1.6" />
-      <path d="M12.2 16.2h6.2M12.2 19.6h4.4" stroke="#c6a36a" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
+    <img
+      src={MARK_SRC}
+      alt=""
+      width={32}
+      height={32}
+      decoding="async"
+      className={cn('size-8 shrink-0 rounded-lg', className)}
+    />
   );
 }
