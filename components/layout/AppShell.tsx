@@ -1,4 +1,4 @@
-import { Menu, Plus, Search, Settings, StickyNote, Trash2, X } from 'lucide-react';
+import { Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, Settings, StickyNote, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
@@ -8,12 +8,14 @@ import { ThemeToggle } from '@/components/layout/ThemeToggle';
 import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { useNotes } from '@/hooks/useNotes';
+import { useStoredToggle } from '@/hooks/useStoredToggle';
 import { toErrorMessage } from '@/lib/errors';
 import { hasCommandKey, isEditableTarget } from '@/lib/keyboard';
 import { cn } from '@/lib/utils';
 
 export function AppShell() {
   const [navOpen, setNavOpen] = useState(false);
+  const [navCollapsed, setNavCollapsed] = useStoredToggle('saga:sidebar-collapsed');
   const [params, setParams] = useSearchParams();
   const { notebookId } = useParams();
   const navigate = useNavigate();
@@ -53,6 +55,17 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey);
   }, [quietHeader]);
 
+  // Cmd/Ctrl+\ collapses or restores the sidebar on wider screens.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (!hasCommandKey(event) || event.shiftKey || event.key !== '\\') return;
+      event.preventDefault();
+      setNavCollapsed((current) => !current);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [setNavCollapsed]);
+
   async function onCreate() {
     try {
       const note = await createNote(notebookId ?? null, { hidden: onHidden });
@@ -65,7 +78,10 @@ export function AppShell() {
 
   return (
     <div className="flex h-dvh overflow-hidden bg-background text-foreground">
-      <aside className="hidden w-60 shrink-0 bg-sidebar text-sidebar-foreground md:flex">
+      <aside
+        className={cn('hidden w-60 shrink-0 bg-sidebar text-sidebar-foreground', !navCollapsed && 'md:flex')}
+        aria-label="Library"
+      >
         <SidebarNav />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col pb-16 md:pb-0">
@@ -80,6 +96,18 @@ export function AppShell() {
             onClick={() => setNavOpen(true)}
           >
             <Menu />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="hidden md:inline-flex"
+            aria-label={navCollapsed ? 'Show sidebar' : 'Hide sidebar'}
+            aria-expanded={!navCollapsed}
+            title={navCollapsed ? 'Show sidebar (⌘\\)' : 'Hide sidebar (⌘\\)'}
+            onClick={() => setNavCollapsed((current) => !current)}
+          >
+            {navCollapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
           </Button>
           {quietHeader ? (
             <h1 className="font-serif text-xl">{onFiles ? 'Files' : 'Settings'}</h1>

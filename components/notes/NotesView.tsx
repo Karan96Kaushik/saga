@@ -1,3 +1,4 @@
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
@@ -9,6 +10,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNotes } from '@/hooks/useNotes';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useNow } from '@/hooks/useNow';
+import { useStoredToggle } from '@/hooks/useStoredToggle';
 import { toErrorMessage } from '@/lib/errors';
 import { hasCommandKey, isEditableTarget, isInsideOverlay } from '@/lib/keyboard';
 import { selectNotes, type NoteFilter } from '@/lib/notes/selectNotes';
@@ -24,6 +26,7 @@ export function NotesView() {
   const { loading, error, notebooks, notes, tags, noteTags, createNote, emptyTrash } = useNotes();
   const [revision, setRevision] = useState(0);
   const [confirmEmpty, setConfirmEmpty] = useState(false);
+  const [listCollapsed, setListCollapsed] = useStoredToggle('saga:note-list-collapsed');
   const now = useNow();
   const query = params.get('q') ?? '';
   const noteId = params.get('note');
@@ -180,6 +183,19 @@ export function NotesView() {
   // The open note's editor sets its own live title; the list only names the view.
   useDocumentTitle(editorNote ? null : title);
 
+  // Cmd/Ctrl+Shift+\ collapses or restores the note list while a note is open.
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (!hasCommandKey(event) || !event.shiftKey) return;
+      // Shift turns "\\" into "|" on most layouts, so match the physical key too.
+      if (event.code !== 'Backslash' && event.key !== '|' && event.key !== '\\') return;
+      event.preventDefault();
+      setListCollapsed((current) => !current);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [setListCollapsed]);
+
   if (loading && notes.length === 0) {
     return <div className="grid h-full place-items-center text-sm text-muted-foreground">Loading notes…</div>;
   }
@@ -188,11 +204,28 @@ export function NotesView() {
     return <div className="grid h-full place-items-center px-6 text-center text-sm text-muted-foreground">{error}</div>;
   }
 
-  const showList = !isMobile || !editorNote;
+  // The list only folds away beside an open note; with nothing open it is the way in.
+  const listFolded = !isMobile && listCollapsed && Boolean(editorNote);
+  const showList = (!isMobile || !editorNote) && !listFolded;
   const showEditor = !isMobile || Boolean(editorNote);
 
   return (
     <div className="flex h-full min-h-0">
+      {listFolded ? (
+        <div className="flex h-full w-11 shrink-0 flex-col items-center border-r border-border py-3">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Show note list"
+            aria-expanded={false}
+            title="Show note list (⌘⇧\)"
+            onClick={() => setListCollapsed(false)}
+          >
+            <PanelLeftOpen />
+          </Button>
+        </div>
+      ) : null}
       {showList ? (
         <section className="flex h-full min-w-0 flex-1 flex-col border-border md:w-[22rem] md:flex-none md:border-r">
           <div className="flex items-center justify-between gap-3 px-4 py-3">
@@ -202,11 +235,26 @@ export function NotesView() {
                 {visible.length} {visible.length === 1 ? 'note' : 'notes'}
               </p>
             </div>
-            {filter.kind === 'trash' && notes.some((note) => note.trashed_at !== null && !note.is_hidden) ? (
-              <Button type="button" variant="outline" size="sm" onClick={() => setConfirmEmpty(true)}>
-                Empty trash
-              </Button>
-            ) : null}
+            <div className="flex items-center gap-1">
+              {filter.kind === 'trash' && notes.some((note) => note.trashed_at !== null && !note.is_hidden) ? (
+                <Button type="button" variant="outline" size="sm" onClick={() => setConfirmEmpty(true)}>
+                  Empty trash
+                </Button>
+              ) : null}
+              {!isMobile && editorNote ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Hide note list"
+                  aria-expanded
+                  title="Hide note list (⌘⇧\)"
+                  onClick={() => setListCollapsed(true)}
+                >
+                  <PanelLeftClose />
+                </Button>
+              ) : null}
+            </div>
           </div>
           <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
             {visible.length === 0 ? (
