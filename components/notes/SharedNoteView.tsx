@@ -14,6 +14,7 @@ import { noteSchema } from '@/components/notes/noteSchema';
 import { Logo } from '@/components/layout/Logo';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useLiveNote } from '@/hooks/useLiveNote';
 import { toErrorMessage } from '@/lib/errors';
 import { isUuid } from '@/lib/notes/ids';
@@ -109,6 +110,7 @@ function SharedSurface({ shareId, note, canEdit }: { shareId: string; note: Shar
   const { user } = useAuth();
   const { resolvedTheme } = useTheme();
   const [title, setTitle] = useState(note.title || 'Untitled');
+  useDocumentTitle(title.trim() || 'Untitled');
   const [filePickerOpen, setFilePickerOpen] = useState(false);
   const [revoked, setRevoked] = useState(false);
   const titleRef = useRef(title);

@@ -1,5 +1,5 @@
-import { Menu, Plus, Search, Settings, StickyNote, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Menu, Plus, Search, Settings, StickyNote, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { FunctionsBanner } from '@/components/layout/FunctionsBanner';
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { useNotes } from '@/hooks/useNotes';
 import { toErrorMessage } from '@/lib/errors';
+import { hasCommandKey, isEditableTarget } from '@/lib/keyboard';
 import { cn } from '@/lib/utils';
 
 export function AppShell() {
@@ -23,6 +24,34 @@ export function AppShell() {
   const onFiles = pathname === '/files';
   const onHidden = pathname === '/hidden';
   const quietHeader = onSettings || onFiles;
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  function setQuery(value: string) {
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (value) next.set('q', value);
+        else next.delete('q');
+        return next;
+      },
+      { replace: true },
+    );
+  }
+
+  // "/" or Cmd/Ctrl+K jumps to search from anywhere outside a text field.
+  useEffect(() => {
+    if (quietHeader) return;
+    function onKey(event: KeyboardEvent) {
+      const commandK = hasCommandKey(event) && event.key.toLowerCase() === 'k';
+      const slash = event.key === '/' && !event.metaKey && !event.ctrlKey && !isEditableTarget(event.target);
+      if (!commandK && !slash) return;
+      event.preventDefault();
+      searchRef.current?.focus();
+      searchRef.current?.select();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [quietHeader]);
 
   async function onCreate() {
     try {
@@ -59,22 +88,32 @@ export function AppShell() {
               <span className="sr-only">Search notes</span>
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <input
+                ref={searchRef}
+                type="search"
                 value={query}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setParams(
-                    (current) => {
-                      const next = new URLSearchParams(current);
-                      if (value) next.set('q', value);
-                      else next.delete('q');
-                      return next;
-                    },
-                    { replace: true },
-                  );
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Escape') return;
+                  if (query) setQuery('');
+                  else event.currentTarget.blur();
                 }}
                 placeholder="Search notes"
-                className="h-9 w-full rounded-full border border-border bg-paper pl-9 pr-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                title="Search notes (/ or ⌘K)"
+                className="h-9 w-full rounded-full border border-border bg-paper pl-9 pr-9 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-search-cancel-button]:hidden"
               />
+              {query ? (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+                  onClick={() => {
+                    setQuery('');
+                    searchRef.current?.focus();
+                  }}
+                >
+                  <X className="size-3.5" />
+                </button>
+              ) : null}
             </label>
           )}
           <div className="ml-auto flex items-center gap-1">

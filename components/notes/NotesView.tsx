@@ -7,7 +7,10 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { useNotes } from '@/hooks/useNotes';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
+import { useNow } from '@/hooks/useNow';
 import { toErrorMessage } from '@/lib/errors';
+import { hasCommandKey, isEditableTarget, isInsideOverlay } from '@/lib/keyboard';
 import { selectNotes, type NoteFilter } from '@/lib/notes/selectNotes';
 import { nextListOverscroll, type OverscrollState } from '@/lib/notes/listOverscroll';
 import type { NoteSummary } from '@/lib/supabase/types';
@@ -21,6 +24,7 @@ export function NotesView() {
   const { loading, error, notebooks, notes, tags, noteTags, createNote, emptyTrash } = useNotes();
   const [revision, setRevision] = useState(0);
   const [confirmEmpty, setConfirmEmpty] = useState(false);
+  const now = useNow();
   const query = params.get('q') ?? '';
   const noteId = params.get('note');
 
@@ -57,6 +61,20 @@ export function NotesView() {
   }
 
   openNewRef.current = openNew;
+
+  const stepRef = useRef<(delta: number) => void>(() => undefined);
+  stepRef.current = (delta: number) => {
+    if (visible.length === 0) return;
+    const index = visible.findIndex((note) => note.id === editorNote?.id);
+    const nextIndex =
+      index === -1 ? (delta > 0 ? 0 : visible.length - 1) : Math.min(visible.length - 1, Math.max(0, index + delta));
+    const next = visible[nextIndex];
+    if (!next || next.id === editorNote?.id) return;
+    selectNote(next.id);
+    listRef.current
+      ?.querySelector<HTMLElement>(`[data-note-id="${next.id}"]`)
+      ?.scrollIntoView({ block: 'nearest' });
+  };
 
   useEffect(() => {
     const list = listRef.current;
@@ -108,12 +126,21 @@ export function NotesView() {
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'n') {
+      if (hasCommandKey(event) && event.key.toLowerCase() === 'n') {
         event.preventDefault();
         void openNewRef.current().catch((createError: unknown) => {
           toast.error(toErrorMessage(createError, 'Could not create the note.'));
         });
+        return;
       }
+      // Arrow keys or j/k move through the list while focus is outside the editor and text fields.
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isEditableTarget(event.target) || isInsideOverlay(event.target)) return;
+      const delta =
+        event.key === 'ArrowDown' || event.key === 'j' ? 1 : event.key === 'ArrowUp' || event.key === 'k' ? -1 : 0;
+      if (!delta) return;
+      event.preventDefault();
+      stepRef.current(delta);
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -149,6 +176,9 @@ export function NotesView() {
             : filter.kind === 'notebook'
               ? (notebooks.find((notebook) => notebook.id === filter.notebookId)?.name ?? 'Notebook')
               : (tags.find((tag) => tag.id === filter.tagId)?.name ?? 'Tag');
+
+  // The open note's editor sets its own live title; the list only names the view.
+  useDocumentTitle(editorNote ? null : title);
 
   if (loading && notes.length === 0) {
     return <div className="grid h-full place-items-center text-sm text-muted-foreground">Loading notes…</div>;
@@ -194,6 +224,7 @@ export function NotesView() {
                   <NoteCard
                     key={note.id}
                     note={note}
+                    now={now}
                     selected={note.id === editorNote?.id}
                     notebookName={
                       filter.kind === 'all' || filter.kind === 'hidden'

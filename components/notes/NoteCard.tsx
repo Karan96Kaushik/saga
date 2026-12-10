@@ -1,6 +1,6 @@
 import { Pin } from 'lucide-react';
 import { snippet } from '@/lib/notes/selectNotes';
-import { formatNoteTime } from '@/lib/notes/time';
+import { formatExactTime, formatNoteTime } from '@/lib/notes/time';
 import type { NoteSummary } from '@/lib/supabase/types';
 import { cn } from '@/lib/utils';
 
@@ -8,9 +8,11 @@ export function NoteCard({
   note,
   notebookName,
   selected,
+  now,
   onSelect,
 }: {
   note: NoteSummary;
+  now?: number;
   notebookName?: string;
   selected: boolean;
   onSelect: () => void;
@@ -20,6 +22,7 @@ export function NoteCard({
     <button
       type="button"
       onClick={onSelect}
+      data-note-id={note.id}
       aria-current={selected ? 'true' : undefined}
       className={cn(
         'w-full rounded-xl px-3 py-2.5 text-left transition-colors',
@@ -34,7 +37,9 @@ export function NoteCard({
       </span>
       {preview ? <span className="mt-1 line-clamp-2 block text-sm text-muted-foreground">{preview}</span> : null}
       <span className="mt-2 block text-xs text-muted-foreground">
-        {formatNoteTime(note.updated_at)}
+        <time dateTime={note.updated_at} title={formatExactTime(note.updated_at)}>
+          {formatNoteTime(note.updated_at, now)}
+        </time>
         {notebookName ? ` · ${notebookName}` : ''}
       </span>
     </button>

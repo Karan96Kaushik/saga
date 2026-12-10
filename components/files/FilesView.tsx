@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useFiles } from '@/hooks/useFiles';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { toErrorMessage } from '@/lib/errors';
 import { formatFileSize, MAX_FILE_BYTES } from '@/lib/files/format';
 import { formatNoteTime } from '@/lib/notes/time';
@@ -11,6 +12,7 @@ import type { FileRow } from '@/lib/supabase/types';
 
 export function FilesView() {
   const { files, ready, error, upload, remove, download } = useFiles();
+  useDocumentTitle('Files');
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);

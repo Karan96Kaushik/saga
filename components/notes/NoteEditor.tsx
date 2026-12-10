@@ -33,6 +33,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/hooks/useAuth';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { useLiveNote } from '@/hooks/useLiveNote';
 import { useNotes } from '@/hooks/useNotes';
 import { toErrorMessage } from '@/lib/errors';
@@ -46,6 +47,11 @@ import { getNoteShare } from '@/lib/supabase/shares';
 import type { FileRow, Json, NoteRow } from '@/lib/supabase/types';
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+
+/** "Untitled" is the stored fallback, not something the writer typed: show it as the placeholder instead. */
+function editableTitle(stored: string): string {
+  return stored === 'Untitled' ? '' : stored;
+}
 
 function asInitialContent(content: Json) {
   if (!Array.isArray(content) || content.length === 0) return undefined;
@@ -133,7 +139,7 @@ function NoteSurface({
     checkpoint,
   } = useNotes();
   const { resolvedTheme } = useTheme();
-  const [title, setTitle] = useState(note.title || 'Untitled');
+  const [title, setTitle] = useState(editableTitle(note.title));
   const [pinned, setPinnedState] = useState(note.is_pinned);
   const [notebookId, setNotebookId] = useState(note.notebook_id);
   const [status, setStatus] = useState<SaveStatus>('idle');
@@ -152,8 +158,11 @@ function NoteSurface({
   const ignoreUnmount = useRef(false);
   const editorId = useRef(crypto.randomUUID());
   const saveRef = useRef(saveNote);
+  const titleInputRef = useRef<HTMLInputElement>(null);
   titleRef.current = title;
   saveRef.current = saveNote;
+  // Hidden notes stay out of the tab bar and browser history.
+  useDocumentTitle(note.is_hidden ? 'Hidden' : title.trim() || 'Untitled');
 
   const editor = useCreateBlockNote(
     {
@@ -223,8 +232,8 @@ function NoteSurface({
     if (Array.isArray(content) && content.length > 0) {
       editor.replaceBlocks(editor.document, content as never);
     }
-    setTitle(remoteTitle);
-    titleRef.current = remoteTitle;
+    setTitle(editableTitle(remoteTitle));
+    titleRef.current = editableTitle(remoteTitle);
     lastSaved.current = remoteContent;
     lastTitle.current = remoteTitle;
     dirty.current = false;
@@ -311,6 +320,36 @@ function NoteSurface({
     // Flush the latest document when leaving this note. saveRef stays current.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [note.id, readOnly]);
+
+  // Save straight away when the tab is hidden or closed: the unmount flush above does not run then,
+  // so the last keystrokes inside the 900 ms debounce would otherwise be lost.
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+  useEffect(() => {
+    if (readOnly) return;
+    function onHide() {
+      if (document.visibilityState === 'hidden' && dirty.current) void flushRef.current().catch(() => undefined);
+    }
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      if (!dirty.current) return;
+      void flushRef.current().catch(() => undefined);
+      event.preventDefault();
+    }
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('beforeunload', onBeforeUnload);
+    };
+  }, [readOnly]);
+
+  // A blank new note starts with the cursor in the title.
+  useEffect(() => {
+    if (readOnly || note.title !== 'Untitled' || note.plain_text.trim()) return;
+    titleInputRef.current?.focus();
+    // Only on open: later saves must not steal focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -485,9 +524,18 @@ function NoteSurface({
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto w-full max-w-3xl px-6 py-8">
           <input
+            ref={titleInputRef}
             value={title}
             disabled={readOnly}
             aria-label="Note title"
+            onKeyDown={(event) => {
+              // Enter or ↓ moves on to the body, like most writing apps.
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === 'Enter' || event.key === 'ArrowDown') {
+                event.preventDefault();
+                editor.focus();
+              }
+            }}
             onChange={(event) => {
               setTitle(event.target.value);
               scheduleSave();

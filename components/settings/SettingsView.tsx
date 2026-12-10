@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '@/hooks/useAuth';
+import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { toErrorMessage } from '@/lib/errors';
 
 const nameSchema = z.object({
@@ -22,6 +23,7 @@ type PasswordValues = z.infer<typeof passwordSchema>;
 
 export function SettingsView() {
   const { user, profile, updateDisplayName, updatePassword, signOut } = useAuth();
+  useDocumentTitle('Settings');
   const nameForm = useForm<NameValues>({
     resolver: zodResolver(nameSchema),
     values: { displayName: profile?.display_name ?? '' },
